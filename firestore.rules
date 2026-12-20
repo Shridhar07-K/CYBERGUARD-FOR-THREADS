@@ -1,0 +1,73 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Users collection: each user can read/write only their own profile
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.preferredLanguage in ['en', 'ta', 'hi'];
+      allow update: if isOwner(userId)
+        && request.resource.data.userId == resource.data.userId;
+      allow delete: if isOwner(userId);
+    }
+
+    // Scan History: strict per-user isolation
+    match /scanHistory/{scanId} {
+      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.scanType in ['message', 'url', 'email']
+        && request.resource.data.riskScore is number
+        && request.resource.data.riskScore >= 0
+        && request.resource.data.riskScore <= 100;
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow update: if false;
+    }
+
+    // Community Reports: authenticated read of anonymized reports; owner create; moderated updates via backend Admin SDK
+    match /communityReports/{reportId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.reportType in ['suspicious_url', 'scam_message', 'fraud_job', 'fake_payment', 'impersonation']
+        && request.resource.data.anonymizedContent is string
+        && request.resource.data.anonymizedContent.size() >= 5
+        && request.resource.data.anonymizedContent.size() <= 1000
+        && request.resource.data.status == 'pending_review';
+      allow update, delete: if false; // Managed via server-side moderation & Admin SDK
+    }
+
+    // Safety Assessments: strict per-user isolation
+    match /safetyAssessments/{assessmentId} {
+      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.score is number
+        && request.resource.data.score >= 0
+        && request.resource.data.score <= 100;
+      allow update, delete: if false;
+    }
+
+    // Notifications: strict per-user isolation
+    match /notifications/{notificationId} {
+      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow update: if isSignedIn()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow create, delete: if false; // Created via server-side Admin SDK
+    }
+  }
+}

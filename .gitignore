@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+frontend/node_modules/
+backend/venv/
+backend/.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Environment & secrets
+.env
+.env.local
+backend/.env
+frontend/.env
+frontend/.env.local
+*firebase-adminsdk*.json
+serviceAccountKey.json
+
+# Demo local database runtime state
+backend/data/demo_store.json
+
+# Build outputs
+frontend/dist/
+frontend/.vite/
+.vite/
+dist/
+build/
+.pytest_cache/
+*.log
+.DS_Store
